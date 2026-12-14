@@ -174,11 +174,86 @@ input[type="text"]:focus {
   font-size: 0.9rem;
 }
 
+.risultati-toolbar {
+  margin-top: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.risultati-count {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sort-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sort-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.btn-sort {
+  background: var(--card-inner);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-sort:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.btn-sort.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .risultati {
-  margin-top: 1.1rem;
+  margin-top: 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.55rem;
+  max-height: 460px; /* Circa 10 brani visibili; oltre attiva lo scroll interno */
+  overflow-y: auto;
+  padding-right: 0.3rem;
+}
+
+.risultati:empty {
+  margin-top: 0;
+}
+
+.risultati::-webkit-scrollbar {
+  width: 6px;
+}
+
+.risultati::-webkit-scrollbar-track {
+  background: var(--card-inner);
+  border-radius: 4px;
+}
+
+.risultati::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+.risultati::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
 }
 
 .box-esito {

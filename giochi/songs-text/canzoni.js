@@ -1,9 +1,13 @@
 let parolaCorrente = "";
+let criterioOrdine = "popolarita"; // "popolarita" | "titolo"
+let statoRisultatiCorrente = null;
 
 const elStatoDb = document.getElementById("stato-db");
 const elParola = document.getElementById("parola-corrente");
 const elConteggio = document.getElementById("conteggio-brani");
 const elRisultati = document.getElementById("risultati");
+const elRisultatiToolbar = document.getElementById("risultati-toolbar");
+const elRisultatiCount = document.getElementById("risultati-count");
 const elFormImposta = document.getElementById("form-imposta");
 const elInputImposta = document.getElementById("input-imposta-parola");
 const elMsgImposta = document.getElementById("msg-imposta");
@@ -35,11 +39,103 @@ function evidenziaParola(verso, parola) {
   return escapeHtml(verso).replace(regex, "$1<mark>$2</mark>");
 }
 
+function ordinaListaBrani(lista) {
+  const copia = [...lista];
+  if (criterioOrdine === "titolo") {
+    copia.sort((a, b) => {
+      const cmp = a.title.localeCompare(b.title, "it", { sensitivity: "base" });
+      return cmp !== 0 ? cmp : a.artist.localeCompare(b.artist, "it", { sensitivity: "base" });
+    });
+  } else {
+    copia.sort((a, b) => {
+      const diff = (b.popolarita || 0) - (a.popolarita || 0);
+      return diff !== 0 ? diff : a.title.localeCompare(b.title, "it", { sensitivity: "base" });
+    });
+  }
+  return copia;
+}
+
+function renderRisultati() {
+  elRisultati.scrollTop = 0;
+
+  if (!statoRisultatiCorrente) {
+    elRisultatiToolbar.classList.add("hidden");
+    elRisultati.innerHTML = "";
+    return;
+  }
+
+  const { tipo, items, query } = statoRisultatiCorrente;
+
+  if (tipo === "non_trovata") {
+    elRisultatiToolbar.classList.add("hidden");
+    elRisultati.innerHTML = `
+      <div class="box-esito esito-info">
+        <strong>[?]</strong> Nessuna canzone trovata in archivio per "<strong>${escapeHtml(query)}</strong>".
+      </div>
+    `;
+    return;
+  }
+
+  const ordinati = ordinaListaBrani(items);
+  elRisultatiToolbar.classList.remove("hidden");
+
+  if (tipo === "soluzioni") {
+    elRisultatiCount.textContent = `${ordinati.length} soluzioni trovate`;
+    elRisultati.innerHTML = ordinati
+      .map((b) => {
+        const versoHtml = b.verso
+          ? `<div class="verso">→ "${evidenziaParola(b.verso, parolaCorrente)}"</div>`
+          : "";
+        return `
+          <div class="box-esito esito-valido">
+            <div class="titolo-brano">${escapeHtml(b.title)} — <span style="font-weight:400;color:#cbd5e1">${escapeHtml(b.artist)}</span></div>
+            ${versoHtml}
+          </div>
+        `;
+      })
+      .join("");
+    return;
+  }
+
+  if (tipo === "valide") {
+    elRisultatiCount.textContent = `${ordinati.length} brani validi per "${query}"`;
+    elRisultati.innerHTML = ordinati
+      .map((b) => {
+        const versiHtml = b.versi
+          .map((v) => `<div class="verso">→ "${evidenziaParola(v, parolaCorrente)}"</div>`)
+          .join("");
+        return `
+          <div class="box-esito esito-valido">
+            <div class="titolo-brano">[VALIDE] ${escapeHtml(b.title)} — <span style="font-weight:400;color:#cbd5e1">${escapeHtml(b.artist)}</span></div>
+            ${versiHtml}
+          </div>
+        `;
+      })
+      .join("");
+    return;
+  }
+
+  if (tipo === "no") {
+    elRisultatiCount.textContent = `${ordinati.length} brani trovati (nessuno valido)`;
+    elRisultati.innerHTML = `
+      <div class="box-esito esito-no">
+        <div class="titolo-brano">
+          [NO] Ho trovato ${ordinati.length} brani per "${escapeHtml(query)}", ma NESSUNO contiene "${parolaCorrente.toUpperCase()}":
+        </div>
+        <ul class="lista-scartati">
+          ${ordinati.map((b) => `<li>${escapeHtml(b.title)} — ${escapeHtml(b.artist)}</li>`).join("")}
+        </ul>
+      </div>
+    `;
+  }
+}
+
 function aggiornaVistaParola(parola, conteggioBrani) {
   parolaCorrente = parola;
   elParola.textContent = parola ? parola.toUpperCase() : "---";
   elConteggio.textContent = `${conteggioBrani} brani in archivio`;
-  elRisultati.innerHTML = "";
+  statoRisultatiCorrente = null;
+  renderRisultati();
   elInputVerifica.value = "";
   elInputVerifica.focus();
 }
@@ -78,19 +174,12 @@ async function mostraSoluzioni() {
   const resp = await fetch(`/api/canzoni/soluzioni?parola=${encodeURIComponent(parolaCorrente)}`);
   const dati = await resp.json();
 
-  elRisultati.innerHTML = (dati.soluzioni || [])
-    .map((b) => {
-      const versoHtml = b.verso
-        ? `<div class="verso">→ "${evidenziaParola(b.verso, parolaCorrente)}"</div>`
-        : "";
-      return `
-        <div class="box-esito esito-valido">
-          <div class="titolo-brano">${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</div>
-          ${versoHtml}
-        </div>
-      `;
-    })
-    .join("");
+  statoRisultatiCorrente = {
+    tipo: "soluzioni",
+    items: dati.soluzioni || [],
+    query: "",
+  };
+  renderRisultati();
 }
 
 async function verificaCanzone(query) {
@@ -103,44 +192,13 @@ async function verificaCanzone(query) {
   const dati = await resp.json();
 
   if (dati.stato === "non_trovata") {
-    elRisultati.innerHTML = `
-      <div class="box-esito esito-info">
-        <strong>[?]</strong> Nessuna canzone trovata in archivio per "<strong>${escapeHtml(pulita)}</strong>".
-      </div>
-    `;
-    return;
+    statoRisultatiCorrente = { tipo: "non_trovata", items: [], query: pulita };
+  } else if (dati.stato === "valide") {
+    statoRisultatiCorrente = { tipo: "valide", items: dati.valide || [], query: pulita };
+  } else if (dati.stato === "no") {
+    statoRisultatiCorrente = { tipo: "no", items: dati.scartate || [], query: pulita };
   }
-
-  if (dati.stato === "valide") {
-    elRisultati.innerHTML = dati.valide
-      .map((b) => {
-        const versiHtml = b.versi
-          .map((v) => `<div class="verso">→ "${evidenziaParola(v, parolaCorrente)}"</div>`)
-          .join("");
-        return `
-          <div class="box-esito esito-valido">
-            <div class="titolo-brano">[VALIDE] ${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</div>
-            ${versiHtml}
-          </div>
-        `;
-      })
-      .join("");
-    return;
-  }
-
-  if (dati.stato === "no") {
-    const lista = dati.scartate
-      .map((b) => `<li>${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</li>`)
-      .join("");
-    elRisultati.innerHTML = `
-      <div class="box-esito esito-no">
-        <div class="titolo-brano">
-          [NO] Ho trovato ${dati.totaleCandidati} brani per "${escapeHtml(pulita)}", ma NESSUNO contiene "${parolaCorrente.toUpperCase()}":
-        </div>
-        <ul class="lista-scartati">${lista}</ul>
-      </div>
-    `;
-  }
+  renderRisultati();
 }
 
 // --- FUNZIONI SEGNAPUNTI E GIOCATORI ---
@@ -236,6 +294,16 @@ async function eliminaGiocatoreDalDb(id) {
   });
   await caricaGiocatori();
 }
+
+// Eventi ordinamento risultati
+document.querySelectorAll(".btn-sort").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    criterioOrdine = btn.dataset.sort;
+    document.querySelectorAll(".btn-sort").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderRisultati();
+  });
+});
 
 // Eventi pulsanti principali
 document.getElementById("btn-nuova").addEventListener("click", estraiNuovaParola);
@@ -337,7 +405,6 @@ document.getElementById("btn-azzera-punti").addEventListener("click", async () =
   await caricaGiocatori();
 });
 
-// Autocompletamento live dal DB mentre digiti
 elInputGiocatore.addEventListener("input", async () => {
   const q = elInputGiocatore.value.trim();
   if (!q) {

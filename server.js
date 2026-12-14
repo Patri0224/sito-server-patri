@@ -61,7 +61,7 @@ app.get('/api/suggerimenti', (req, res) => {
       nome ASC
     LIMIT 10
   `;
-  
+
   connection.query(query, [`%${q}%`, `${q}%`], (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
@@ -180,7 +180,14 @@ async function sincronizzaJsonlSuMysql() {
 
 async function ricaricaIndiceInMemoria() {
   await initTabellaCanzoni();
-  const [rows] = await db.query('SELECT artist, title, lyrics FROM canzoni');
+  const [rows] = await db.query('SELECT id, artist, title, lyrics FROM canzoni ORDER BY id ASC');
+
+  // Conta quanti brani ha ciascun artista nel DB per stimarne la popolarità
+  const conteggioArtisti = new Map();
+  for (const row of rows) {
+    const artKey = row.artist.trim().toLowerCase();
+    conteggioArtisti.set(artKey, (conteggioArtisti.get(artKey) || 0) + 1);
+  }
 
   const nuoviBrani = [];
   const nuovoIndice = new Map();
@@ -193,11 +200,17 @@ async function ricaricaIndiceInMemoria() {
       .map((r) => r.trim())
       .filter(Boolean);
 
+    const artKey = row.artist.trim().toLowerCase();
+    const braniArtista = conteggioArtisti.get(artKey) || 1;
+    // Più brani ha l'artista in archivio (e prima è stato importato), più alto è il punteggio
+    const popolarita = braniArtista * 100000 - row.id;
+
     nuoviBrani.push({
       artist: row.artist,
       title: row.title,
       righe: righeTesto,
       ricerca: `${row.artist} ${row.title}`.toLowerCase(),
+      popolarita,
     });
 
     const matches = testoPulito.toLowerCase().match(/[a-zàèéìòù]+/g) || [];
@@ -213,7 +226,7 @@ async function ricaricaIndiceInMemoria() {
   const minOccorrenze = nuoviBrani.length >= 30 ? 10 : 1;
   const giocabili = [];
   for (const [parola, ids] of nuovoIndice.entries()) {
-    if (ids.size >= minOccorrenze && ids.size <= 450 && !PAROLE_ESCLUSE_GIOCO.has(parola)) {
+    if (ids.size >= minOccorrenze && ids.size <= 1200 && !PAROLE_ESCLUSE_GIOCO.has(parola)) {
       giocabili.push(parola);
     }
   }
@@ -319,27 +332,28 @@ app.post('/api/canzoni/imposta', (req, res) => {
   });
 });
 
-// API 4: Mostra 5 soluzioni casuali per la parola corrente
+// API 4: Mostra TUTTE le soluzioni per la parola corrente
 app.get('/api/canzoni/soluzioni', (req, res) => {
   const parola = (req.query.parola || '').trim().toLowerCase();
   const ids = Array.from(cacheIndiceParole.get(parola) || []);
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-  }
-  const soluzioni = ids.slice(0, 5).map((idx) => {
-    const b = cacheBrani[idx];
-    const versi = trovaVersiConParolaServer(b.righe, parola);
-    return {
-      artist: b.artist,
-      title: b.title,
-      verso: versi[0] || '',
-    };
-  });
+
+  const soluzioni = ids
+    .map((idx) => {
+      const b = cacheBrani[idx];
+      const versi = trovaVersiConParolaServer(b.righe, parola);
+      return {
+        artist: b.artist,
+        title: b.title,
+        verso: versi[0] || '',
+        popolarita: b.popolarita,
+      };
+    })
+    .sort((a, b) => b.popolarita - a.popolarita);
+
   res.json({ soluzioni });
 });
 
-// API 5: Verifica canzone o artista per la parola corrente
+// API 5: Verifica canzone o artista per la parola corrente (restituisce tutti i match)
 app.get('/api/canzoni/verifica', (req, res) => {
   const parola = (req.query.parola || '').trim().toLowerCase();
   const q = (req.query.q || '').trim().toLowerCase();
@@ -358,30 +372,42 @@ app.get('/api/canzoni/verifica', (req, res) => {
   }
 
   const idsValidi = cacheIndiceParole.get(parola) || new Set();
-  const validiTrovati = candidati.slice(0, 10).filter((idx) => idsValidi.has(idx));
+  const validiTrovati = candidati.filter((idx) => idsValidi.has(idx));
 
   if (validiTrovati.length > 0) {
-    const valide = validiTrovati.map((idx) => {
-      const b = cacheBrani[idx];
-      return {
-        artist: b.artist,
-        title: b.title,
-        versi: trovaVersiConParolaServer(b.righe, parola).slice(0, 3),
-      };
-    });
+    const valide = validiTrovati
+      .map((idx) => {
+        const b = cacheBrani[idx];
+        return {
+          artist: b.artist,
+          title: b.title,
+          versi: trovaVersiConParolaServer(b.righe, parola).slice(0, 3),
+          popolarita: b.popolarita,
+        };
+      })
+      .sort((a, b) => b.popolarita - a.popolarita);
+
     return res.json({ stato: 'valide', valide });
   }
 
-  const scartate = candidati.slice(0, 5).map((idx) => ({
-    artist: cacheBrani[idx].artist,
-    title: cacheBrani[idx].title,
-  }));
+  const scartate = candidati
+    .map((idx) => ({
+      artist: cacheBrani[idx].artist,
+      title: cacheBrani[idx].title,
+      popolarita: cacheBrani[idx].popolarita,
+    }))
+    .sort((a, b) => b.popolarita - a.popolarita);
+
   res.json({
     stato: 'no',
     totaleCandidati: candidati.length,
     scartate,
   });
 });
+
+
+
+
 // --- GESTIONE PUNTI E GIOCATORI CANZONI ---
 async function initTabellaGiocatori() {
   await db.query(`
