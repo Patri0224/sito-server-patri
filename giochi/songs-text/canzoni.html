@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gioco delle Canzoni</title>
-  <link rel="stylesheet" href="canzoni.css?v=3" />
+  <link rel="stylesheet" href="canzoni.css?v=4" />
 </head>
 <body>
   <main class="container">
@@ -60,8 +60,37 @@
 
       <div id="risultati" class="risultati"></div>
     </section>
+
+    <section class="score-card">
+      <div class="score-header">
+        <h2>Punti</h2>
+        <button id="btn-azzera-punti" type="button" class="btn btn-secondary btn-sm">
+          Azzera punti
+        </button>
+      </div>
+
+      <div id="lista-giocatori" class="lista-giocatori"></div>
+
+      <form id="form-giocatore" class="add-player-form">
+        <div class="autocomplete-wrap">
+          <input
+            id="input-giocatore"
+            type="text"
+            placeholder="Aggiungi giocatore..."
+            autocomplete="off"
+          />
+          <div id="suggerimenti-giocatori" class="suggerimenti-box hidden"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Aggiungi</button>
+      </form>
+
+      <div id="box-salvati" class="box-salvati hidden">
+        <span class="label-salvati">Giocatori salvati (clicca per inserire):</span>
+        <div id="lista-salvati" class="lista-salvati"></div>
+      </div>
+    </section>
   </main>
 
-  <script src="canzoni.js?v=3"></script>
+  <script src="canzoni.js?v=4"></script>
 </body>
 </html>

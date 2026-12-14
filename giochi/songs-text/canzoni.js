@@ -9,6 +9,14 @@ const elInputImposta = document.getElementById("input-imposta-parola");
 const elMsgImposta = document.getElementById("msg-imposta");
 const elInputVerifica = document.getElementById("input-verifica");
 
+// Elementi segnapunti
+const elListaGiocatori = document.getElementById("lista-giocatori");
+const elFormGiocatore = document.getElementById("form-giocatore");
+const elInputGiocatore = document.getElementById("input-giocatore");
+const elSuggerimentiGiocatori = document.getElementById("suggerimenti-giocatori");
+const elBoxSalvati = document.getElementById("box-salvati");
+const elListaSalvati = document.getElementById("lista-salvati");
+
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -135,6 +143,101 @@ async function verificaCanzone(query) {
   }
 }
 
+// --- FUNZIONI SEGNAPUNTI E GIOCATORI ---
+async function caricaGiocatori() {
+  try {
+    const resp = await fetch("/api/canzoni/giocatori");
+    const dati = await resp.json();
+    renderGiocatori(dati.attivi || [], dati.salvati || []);
+  } catch (err) {
+    console.error("Errore caricamento giocatori:", err);
+  }
+}
+
+function renderGiocatori(attivi, salvati) {
+  if (attivi.length === 0) {
+    elListaGiocatori.innerHTML = `<p class="giocatore-vuoto">Nessun giocatore in partita. Aggiungine uno qui sotto.</p>`;
+  } else {
+    elListaGiocatori.innerHTML = attivi
+      .map(
+        (g) => `
+        <div class="riga-giocatore" data-id="${g.id}">
+          <div class="giocatore-info">
+            <span class="giocatore-nome">${escapeHtml(g.nome)}</span>
+          </div>
+          <div class="giocatore-azioni">
+            <span class="giocatore-punti">${g.punti}</span>
+            <button type="button" class="btn-punti btn-plus" data-action="plus" title="Aggiungi 1 punto">+</button>
+            <button type="button" class="btn-punti btn-minus" data-action="minus" title="Togli 1 punto">-</button>
+            <button type="button" class="btn-punti btn-elimina-giocatore" data-action="rimuovi" title="Togli dalla partita">Elimina</button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+  }
+
+  if (salvati.length === 0) {
+    elBoxSalvati.classList.add("hidden");
+    elListaSalvati.innerHTML = "";
+  } else {
+    elBoxSalvati.classList.remove("hidden");
+    elListaSalvati.innerHTML = salvati
+      .map(
+        (s) => `
+        <div class="chip-salvato">
+          <button type="button" class="chip-aggiungi" data-nome="${escapeHtml(s.nome)}">+ ${escapeHtml(s.nome)}</button>
+          <button type="button" class="chip-cancella" data-id="${s.id}" title="Elimina dal database">✕</button>
+        </div>
+      `
+      )
+      .join("");
+  }
+}
+
+async function aggiungiGiocatore(nome) {
+  const pulito = nome.trim();
+  if (!pulito) return;
+
+  await fetch("/api/canzoni/giocatori/aggiungi", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nome: pulito }),
+  });
+
+  elInputGiocatore.value = "";
+  elSuggerimentiGiocatori.classList.add("hidden");
+  await caricaGiocatori();
+}
+
+async function aggiornaPuntiGiocatore(id, delta) {
+  await fetch("/api/canzoni/giocatori/punti", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, delta }),
+  });
+  await caricaGiocatori();
+}
+
+async function rimuoviGiocatoreDaPartita(id) {
+  await fetch("/api/canzoni/giocatori/rimuovi", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  await caricaGiocatori();
+}
+
+async function eliminaGiocatoreDalDb(id) {
+  await fetch("/api/canzoni/giocatori/elimina-db", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  await caricaGiocatori();
+}
+
+// Eventi pulsanti principali
 document.getElementById("btn-nuova").addEventListener("click", estraiNuovaParola);
 document.getElementById("btn-soluzioni").addEventListener("click", mostraSoluzioni);
 document.getElementById("btn-ricarica").addEventListener("click", sincronizzaDatabase);
@@ -197,5 +300,88 @@ document.getElementById("input-file-jsonl").addEventListener("change", async (e)
   }
 });
 
+// Eventi segnapunti
+elListaGiocatori.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const riga = btn.closest(".riga-giocatore");
+  const id = Number(riga?.dataset.id);
+  if (!id) return;
+
+  const action = btn.dataset.action;
+  if (action === "plus") aggiornaPuntiGiocatore(id, 1);
+  if (action === "minus") aggiornaPuntiGiocatore(id, -1);
+  if (action === "rimuovi") rimuoviGiocatoreDaPartita(id);
+});
+
+elListaSalvati.addEventListener("click", (e) => {
+  const btnAggiungi = e.target.closest(".chip-aggiungi");
+  if (btnAggiungi) {
+    aggiungiGiocatore(btnAggiungi.dataset.nome || "");
+    return;
+  }
+  const btnCancella = e.target.closest(".chip-cancella");
+  if (btnCancella) {
+    const id = Number(btnCancella.dataset.id);
+    if (id) eliminaGiocatoreDalDb(id);
+  }
+});
+
+elFormGiocatore.addEventListener("submit", (e) => {
+  e.preventDefault();
+  aggiungiGiocatore(elInputGiocatore.value);
+});
+
+document.getElementById("btn-azzera-punti").addEventListener("click", async () => {
+  await fetch("/api/canzoni/giocatori/azzera", { method: "POST" });
+  await caricaGiocatori();
+});
+
+// Autocompletamento live dal DB mentre digiti
+elInputGiocatore.addEventListener("input", async () => {
+  const q = elInputGiocatore.value.trim();
+  if (!q) {
+    elSuggerimentiGiocatori.classList.add("hidden");
+    elSuggerimentiGiocatori.innerHTML = "";
+    return;
+  }
+
+  try {
+    const resp = await fetch(`/api/canzoni/giocatori/suggerimenti?q=${encodeURIComponent(q)}`);
+    const lista = await resp.json();
+    if (!lista.length) {
+      elSuggerimentiGiocatori.classList.add("hidden");
+      return;
+    }
+
+    elSuggerimentiGiocatori.innerHTML = lista
+      .map(
+        (item) => `
+        <button type="button" class="suggerimento-item" data-nome="${escapeHtml(item.nome)}">
+          <span>${escapeHtml(item.nome)}</span>
+          <span class="suggerimento-tag">${item.attivo ? "già in partita" : "nel database"}</span>
+        </button>
+      `
+      )
+      .join("");
+    elSuggerimentiGiocatori.classList.remove("hidden");
+  } catch {
+    elSuggerimentiGiocatori.classList.add("hidden");
+  }
+});
+
+elSuggerimentiGiocatori.addEventListener("click", (e) => {
+  const item = e.target.closest(".suggerimento-item");
+  if (!item) return;
+  aggiungiGiocatore(item.dataset.nome || "");
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".autocomplete-wrap")) {
+    elSuggerimentiGiocatori.classList.add("hidden");
+  }
+});
+
 // Avvio immediato
 estraiNuovaParola();
+caricaGiocatori();

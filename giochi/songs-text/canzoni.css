@@ -227,3 +227,226 @@ input[type="text"]:focus {
   font-size: 0.9rem;
   color: #cbd5e1;
 }
+.score-card {
+  background: var(--card);
+  padding: 1.5rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.score-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.score-header h2 {
+  font-size: 1.1rem;
+}
+
+.btn-sm {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.lista-giocatori {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.giocatore-vuoto {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.riga-giocatore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--card-inner);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem;
+}
+
+.giocatore-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.giocatore-nome {
+  font-weight: 600;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.giocatore-punti {
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--accent);
+  min-width: 2ch;
+  text-align: center;
+}
+
+.giocatore-azioni {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.btn-punti {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-punti:hover {
+  border-color: var(--accent);
+}
+
+.btn-plus {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: var(--ok-border);
+  color: #86efac;
+}
+
+.btn-minus {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: var(--warn-border);
+  color: #fcd34d;
+}
+
+.btn-elimina-giocatore {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: var(--no-border);
+  color: #fca5a5;
+  font-size: 0.85rem;
+  padding: 0 0.65rem;
+  width: auto;
+}
+
+.add-player-form {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.autocomplete-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.suggerimenti-box {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #0b1220;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  z-index: 20;
+  overflow: hidden;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+}
+
+.suggerimento-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.6rem 0.85rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.suggerimento-item:last-child {
+  border-bottom: none;
+}
+
+.suggerimento-item:hover {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.suggerimento-tag {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.box-salvati {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.label-salvati {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.55rem;
+}
+
+.lista-salvati {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.chip-salvato {
+  display: inline-flex;
+  align-items: center;
+  background: var(--card-inner);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.chip-aggiungi {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.chip-aggiungi:hover {
+  color: var(--accent);
+}
+
+.chip-cancella {
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.chip-cancella:hover {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.15);
+}

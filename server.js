@@ -382,7 +382,132 @@ app.get('/api/canzoni/verifica', (req, res) => {
     scartate,
   });
 });
+// --- GESTIONE PUNTI E GIOCATORI CANZONI ---
+async function initTabellaGiocatori() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS giocatori_canzoni (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      nome VARCHAR(100) NOT NULL UNIQUE,
+      punti INT NOT NULL DEFAULT 0,
+      attivo TINYINT(1) NOT NULL DEFAULT 1,
+      utilizzi INT NOT NULL DEFAULT 1
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
 
+initTabellaGiocatori().catch((err) =>
+  console.error('Errore inizializzazione giocatori_canzoni:', err.message)
+);
+
+// Restituisce i giocatori nella partita attiva e quelli salvati in precedenza
+app.get('/api/canzoni/giocatori', async (req, res) => {
+  try {
+    await initTabellaGiocatori();
+    const [attivi] = await db.query(
+      'SELECT id, nome, punti FROM giocatori_canzoni WHERE attivo = 1 ORDER BY id ASC'
+    );
+    const [salvati] = await db.query(
+      'SELECT id, nome, utilizzi FROM giocatori_canzoni WHERE attivo = 0 ORDER BY utilizzi DESC, nome ASC LIMIT 40'
+    );
+    res.json({ attivi, salvati });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Autocompletamento mentre digiti un nome già presente nel DB
+app.get('/api/canzoni/giocatori/suggerimenti', async (req, res) => {
+  const q = (req.query.q || '').trim();
+  if (!q) return res.json([]);
+
+  try {
+    const [rows] = await db.query(
+      `SELECT id, nome, attivo, utilizzi
+       FROM giocatori_canzoni
+       WHERE nome LIKE ?
+       ORDER BY CASE WHEN nome LIKE ? THEN 0 ELSE 1 END ASC, utilizzi DESC, nome ASC
+       LIMIT 8`,
+      [`%${q}%`, `${q}%`]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Aggiunge un nuovo giocatore o riattiva uno già salvato nel DB
+app.post('/api/canzoni/giocatori/aggiungi', async (req, res) => {
+  const nome = (req.body.nome || '').trim();
+  if (!nome) return res.status(400).json({ error: 'Nome vuoto' });
+
+  try {
+    await initTabellaGiocatori();
+    await db.query(
+      `INSERT INTO giocatori_canzoni (nome, punti, attivo, utilizzi)
+       VALUES (?, 0, 1, 1)
+       ON DUPLICATE KEY UPDATE
+         punti = IF(attivo = 0, 0, punti),
+         attivo = 1,
+         utilizzi = utilizzi + 1`,
+      [nome]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Aggiorna i punti (+1 o -1)
+app.post('/api/canzoni/giocatori/punti', async (req, res) => {
+  const id = Number(req.body.id);
+  const delta = Number(req.body.delta);
+  if (!id || !Number.isFinite(delta)) {
+    return res.status(400).json({ error: 'Parametri non validi' });
+  }
+
+  try {
+    await db.query('UPDATE giocatori_canzoni SET punti = punti + ? WHERE id = ?', [delta, id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Toglie il giocatore dalla partita corrente (il nome resta salvato nel DB)
+app.post('/api/canzoni/giocatori/rimuovi', async (req, res) => {
+  const id = Number(req.body.id);
+  if (!id) return res.status(400).json({ error: 'ID non valido' });
+
+  try {
+    await db.query('UPDATE giocatori_canzoni SET attivo = 0, punti = 0 WHERE id = ?', [id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Elimina definitivamente un nome salvato dal database
+app.post('/api/canzoni/giocatori/elimina-db', async (req, res) => {
+  const id = Number(req.body.id);
+  if (!id) return res.status(400).json({ error: 'ID non valido' });
+
+  try {
+    await db.query('DELETE FROM giocatori_canzoni WHERE id = ?', [id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Azzera i punti di tutti i giocatori attivi
+app.post('/api/canzoni/giocatori/azzera', async (req, res) => {
+  try {
+    await db.query('UPDATE giocatori_canzoni SET punti = 0 WHERE attivo = 1');
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 
