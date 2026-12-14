@@ -88,13 +88,12 @@ app.post('/api/spesa/svuota-tutto', (req, res) => {
 
 
 
-
-
 const fs = require('fs');
 const readline = require('readline');
+const { Readable } = require('stream');
 
 const db = connection.promise();
-const PERCORSO_JSONL = path.join(__dirname, 'giochi', 'songs text', 'testi_italiani.jsonl');
+const PERCORSO_JSONL = path.join(__dirname, 'giochi', 'songs-text', 'testi_italiani.jsonl');
 
 const PAROLE_ESCLUSE_GIOCO = new Set([
   "il", "lo", "la", "i", "gli", "le", "un", "uno", "una",
@@ -131,11 +130,8 @@ async function initTabellaCanzoni() {
   `);
 }
 
-async function sincronizzaJsonlSuMysql() {
+async function importaStreamJsonl(stream) {
   await initTabellaCanzoni();
-  if (!fs.existsSync(PERCORSO_JSONL)) return 0;
-
-  const stream = fs.createReadStream(PERCORSO_JSONL, { encoding: 'utf-8' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
 
   let batch = [];
@@ -157,7 +153,7 @@ async function sincronizzaJsonlSuMysql() {
         batch = [];
       }
     } catch {
-      // Ignora eventuali righe corrotte
+      // Ignora eventuali righe non valide
     }
   }
 
@@ -170,6 +166,16 @@ async function sincronizzaJsonlSuMysql() {
   }
 
   return inseritiTotali;
+}
+
+async function sincronizzaJsonlSuMysql() {
+  if (!fs.existsSync(PERCORSO_JSONL)) {
+    throw new Error(
+      `File non trovato in ${PERCORSO_JSONL}. Verifica che sia stato pushato su GitHub oppure usa "Carica .jsonl".`
+    );
+  }
+  const stream = fs.createReadStream(PERCORSO_JSONL, { encoding: 'utf-8' });
+  return await importaStreamJsonl(stream);
 }
 
 async function ricaricaIndiceInMemoria() {
@@ -207,7 +213,7 @@ async function ricaricaIndiceInMemoria() {
   const minOccorrenze = nuoviBrani.length >= 30 ? 10 : 1;
   const giocabili = [];
   for (const [parola, ids] of nuovoIndice.entries()) {
-    if (ids.size >= minOccorrenze && ids.size <= 450 && !PAROLE_ESCLUSE_GIOCO.has(p)) {
+    if (ids.size >= minOccorrenze && ids.size <= 450 && !PAROLE_ESCLUSE_GIOCO.has(parola)) {
       giocabili.push(parola);
     }
   }
@@ -223,11 +229,11 @@ function trovaVersiConParolaServer(righe, parola) {
   return righe.filter((r) => regex.test(r));
 }
 
-// Inizializza l'indice all'avvio del server (importa dal .jsonl se la tabella è vuota)
+// All'avvio del server carica da MySQL (e importa da testi_italiani.jsonl se la tabella è vuota)
 (async () => {
   try {
     await ricaricaIndiceInMemoria();
-    if (cacheBrani.length === 0) {
+    if (cacheBrani.length === 0 && fs.existsSync(PERCORSO_JSONL)) {
       await sincronizzaJsonlSuMysql();
       await ricaricaIndiceInMemoria();
     }
@@ -237,7 +243,7 @@ function trovaVersiConParolaServer(righe, parola) {
   }
 })();
 
-// API 1: Sincronizza testi_italiani.jsonl nel DB MySQL con un click
+// API 1a: Sincronizza giochi/songs-text/testi_italiani.jsonl nel DB MySQL
 app.post('/api/canzoni/sincronizza', async (req, res) => {
   try {
     const nuoviInseriti = await sincronizzaJsonlSuMysql();
@@ -252,6 +258,29 @@ app.post('/api/canzoni/sincronizza', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// API 1b: Carica un file .jsonl direttamente dal browser dentro MySQL
+app.post(
+  '/api/canzoni/upload-testo',
+  express.text({ type: 'text/plain', limit: '100mb' }),
+  async (req, res) => {
+    try {
+      if (!req.body || typeof req.body !== 'string') {
+        return res.status(400).json({ error: 'File vuoto o non valido.' });
+      }
+      const nuoviInseriti = await importaStreamJsonl(Readable.from([req.body]));
+      await ricaricaIndiceInMemoria();
+      res.json({
+        success: true,
+        nuoviInseriti,
+        totaleBrani: cacheBrani.length,
+        totaleParoleGiocabili: cacheParoleGiocabili.length,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+);
 
 // API 2: Estrae una nuova parola casuale
 app.get('/api/canzoni/nuova', (req, res) => {
@@ -353,7 +382,6 @@ app.get('/api/canzoni/verifica', (req, res) => {
     scartate,
   });
 });
-
 
 
 

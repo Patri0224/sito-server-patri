@@ -175,5 +175,27 @@ document.getElementById("form-verifica").addEventListener("submit", (e) => {
   verificaCanzone(elInputVerifica.value);
 });
 
+document.getElementById("input-file-jsonl").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  elStatoDb.textContent = `Caricamento di ${file.name} nel database MySQL...`;
+  try {
+    const testo = await file.text();
+    const resp = await fetch("/api/canzoni/upload-testo", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: testo,
+    });
+    const dati = await resp.json();
+    if (!resp.ok) throw new Error(dati.error || "Errore upload");
+    await estraiNuovaParola();
+    elStatoDb.textContent += ` (+${dati.nuoviInseriti} nuovi brani inseriti)`;
+  } catch (err) {
+    elStatoDb.textContent = `Errore upload: ${err.message}`;
+  } finally {
+    e.target.value = "";
+  }
+});
+
 // Avvio immediato
 estraiNuovaParola();

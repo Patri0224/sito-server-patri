@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gioco delle Canzoni</title>
-  <link rel="stylesheet" href="canzoni.css" />
+  <link rel="stylesheet" href="canzoni.css?v=3" />
 </head>
 <body>
   <main class="container">
@@ -14,9 +14,13 @@
         <p id="stato-db" class="stato-db">Connessione al database...</p>
       </div>
       <div class="db-actions">
-        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Importa i nuovi brani da testi_italiani.jsonl nel database">
+        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Importa da testi_italiani.jsonl sul server">
           Ricarica database
         </button>
+        <label class="btn btn-secondary btn-file" title="Carica testi_italiani.jsonl dal PC nel DB">
+          Carica .jsonl
+          <input id="input-file-jsonl" type="file" accept=".jsonl,.json,.txt" hidden />
+        </label>
       </div>
     </header>
 
@@ -58,6 +62,6 @@
     </section>
   </main>
 
-  <script src="canzoni.js"></script>
+  <script src="canzoni.js?v=3"></script>
 </body>
 </html>
