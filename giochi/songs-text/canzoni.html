@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gioco delle Canzoni</title>
+  <link rel="stylesheet" href="canzoni.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div>
+        <h1>Gioco delle Canzoni</h1>
+        <p id="stato-db" class="stato-db">Caricamento archivio in corso...</p>
+      </div>
+      <div class="db-actions">
+        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Rilegge testi_italiani.jsonl dal server">
+          Ricarica database
+        </button>
+        <label class="btn btn-secondary btn-file" title="Carica un file .jsonl dal dispositivo">
+          Carica .jsonl
+          <input id="input-file-jsonl" type="file" accept=".jsonl,.json,.txt" hidden />
+        </label>
+      </div>
+    </header>
+
+    <section class="word-card">
+      <span class="label-small">PAROLA ESTRATTA</span>
+      <div id="parola-corrente" class="parola-box">---</div>
+      <p id="conteggio-brani" class="conteggio-brani">0 brani in archivio</p>
+
+      <div class="word-controls">
+        <button id="btn-nuova" type="button" class="btn btn-primary">Nuova parola</button>
+        <button id="btn-toggle-imposta" type="button" class="btn btn-secondary">Imposta parola</button>
+        <button id="btn-soluzioni" type="button" class="btn btn-secondary">5 Soluzioni</button>
+      </div>
+
+      <form id="form-imposta" class="inline-form hidden">
+        <input
+          id="input-imposta-parola"
+          type="text"
+          placeholder="Scrivi una parola (es. sole)..."
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary">Usa</button>
+      </form>
+      <p id="msg-imposta" class="msg-errore hidden"></p>
+    </section>
+
+    <section class="verify-card">
+      <form id="form-verifica" class="verify-form">
+        <input
+          id="input-verifica"
+          type="text"
+          placeholder="Verifica canzone o artista (es. vasco, azzurro)..."
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary">Verifica</button>
+      </form>
+
+      <div id="risultati" class="risultati"></div>
+    </section>
+  </main>
+
+  <script src="canzoni.js"></script>
+</body>
+</html>
