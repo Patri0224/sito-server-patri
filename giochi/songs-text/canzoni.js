@@ -1,27 +1,3 @@
-const FILE_JSONL = "testi_italiani.jsonl";
-
-const PAROLE_ESCLUSE_GIOCO = new Set([
-  "il", "lo", "la", "i", "gli", "le", "un", "uno", "una",
-  "di", "a", "da", "in", "con", "su", "per", "tra", "fra",
-  "al", "allo", "alla", "ai", "agli", "alle", "dal", "dalla", "dai",
-  "del", "dello", "della", "dei", "degli", "delle", "nel", "nella", "nei",
-  "sul", "sulla", "sui", "e", "ed", "o", "ma", "però", "che", "chi", "cui",
-  "non", "ne", "io", "tu", "lui", "lei", "noi", "voi", "loro", "me", "te",
-  "se", "sé", "mi", "ti", "si", "ci", "vi", "li", "ce", "ve",
-  "mio", "mia", "miei", "mie", "tuo", "tua", "tuoi", "tue", "suo", "sua",
-  "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle",
-  "quel", "ogni", "altro", "altra", "altri", "altre", "tutto", "tutta", "tutti", "tutte",
-  "come", "quando", "dove", "cosa", "così", "perché", "mentre", "quindi", "allora",
-  "più", "meno", "molto", "poco", "tanto", "troppo", "anche", "ancora", "sempre", "mai",
-  "ora", "adesso", "poi", "prima", "dopo", "già", "qui", "qua", "là", "lì", "solo",
-  "è", "sono", "sei", "siamo", "era", "ero", "ho", "hai", "ha", "abbiamo", "hanno",
-  "fa", "fai", "faccio", "fare", "fatto", "va", "vai", "vado", "sa", "sai", "so",
-  "oh", "ah", "eh", "uh", "na", "yeah", "ya", "yo", "hey", "dai", "beh", "boh"
-]);
-
-let brani = [];
-let indiceParole = new Map();
-let paroleGiocabili = [];
 let parolaCorrente = "";
 
 const elStatoDb = document.getElementById("stato-db");
@@ -32,96 +8,6 @@ const elFormImposta = document.getElementById("form-imposta");
 const elInputImposta = document.getElementById("input-imposta-parola");
 const elMsgImposta = document.getElementById("msg-imposta");
 const elInputVerifica = document.getElementById("input-verifica");
-
-function costruisciIndiceDaTestoJsonl(testoGrezzo) {
-  const nuoviBrani = [];
-  const nuovoIndice = new Map();
-  const righeFile = testoGrezzo.split(/\r?\n/);
-
-  for (const riga of righeFile) {
-    if (!riga.trim()) continue;
-    let dato;
-    try {
-      dato = JSON.parse(riga);
-    } catch {
-      continue;
-    }
-    if (!dato.artist || !dato.title || !dato.lyrics) continue;
-
-    const idx = nuoviBrani.length;
-    const testoPulito = dato.lyrics.replace(/\[.*?\]/g, "");
-    const righeTesto = testoPulito
-      .split(/\r?\n/)
-      .map((r) => r.trim())
-      .filter(Boolean);
-
-    nuoviBrani.push({
-      artist: dato.artist,
-      title: dato.title,
-      righe: righeTesto,
-      ricerca: `${dato.artist} ${dato.title}`.toLowerCase(),
-    });
-
-    const matches = testoPulito.toLowerCase().match(/[a-zàèéìòù]+/g) || [];
-    const paroleUniche = new Set(matches);
-    for (const p of paroleUniche) {
-      if (p.length > 2) {
-        if (!nuovoIndice.has(p)) nuovoIndice.set(p, new Set());
-        nuovoIndice.get(p).add(idx);
-      }
-    }
-  }
-
-  const minOccorrenze = nuoviBrani.length >= 30 ? 10 : 1;
-  const giocabili = [];
-  for (const [parola, ids] of nuovoIndice.entries()) {
-    if (ids.size >= minOccorrenze && ids.size <= 450 && !PAROLE_ESCLUSE_GIOCO.has(parola)) {
-      giocabili.push(parola);
-    }
-  }
-
-  brani = nuoviBrani;
-  indiceParole = nuovoIndice;
-  paroleGiocabili = giocabili;
-
-  elStatoDb.textContent = `${brani.length.toLocaleString("it-IT")} canzoni caricate | ${paroleGiocabili.length.toLocaleString("it-IT")} parole giocabili`;
-
-  if (paroleGiocabili.length > 0 && (!parolaCorrente || !indiceParole.has(parolaCorrente))) {
-    estraiNuovaParola();
-  } else if (parolaCorrente) {
-    aggiornaVistaParola();
-  }
-}
-
-async function caricaDalServer() {
-  elStatoDb.textContent = "Ricaricamento testi_italiani.jsonl dal server...";
-  try {
-    const resp = await fetch(`${FILE_JSONL}?t=${Date.now()}`, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const testo = await resp.text();
-    costruisciIndiceDaTestoJsonl(testo);
-  } catch (err) {
-    elStatoDb.textContent = `Impossibile leggere ${FILE_JSONL} automaticamente (${err.message}). Usa "Carica .jsonl".`;
-  }
-}
-
-function aggiornaVistaParola() {
-  if (!parolaCorrente) return;
-  const ids = indiceParole.get(parolaCorrente) || new Set();
-  elParola.textContent = parolaCorrente.toUpperCase();
-  elConteggio.textContent = `${ids.size} brani in archivio`;
-  elRisultati.innerHTML = "";
-  elInputVerifica.value = "";
-  elInputVerifica.focus();
-}
-
-function estraiNuovaParola() {
-  if (paroleGiocabili.length === 0) return;
-  const scelta = paroleGiocabili[Math.floor(Math.random() * paroleGiocabili.length)];
-  parolaCorrente = scelta;
-  elMsgImposta.classList.add("hidden");
-  aggiornaVistaParola();
-}
 
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -135,105 +21,123 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function trovaVersiConParola(righe, parola) {
+function evidenziaParola(verso, parola) {
   const esc = escapeRegExp(parola);
-  const regexTest = new RegExp(`(^|[^a-zàèéìòù])${esc}(?=$|[^a-zàèéìòù])`, "i");
-  const regexHighlight = new RegExp(`(^|[^a-zàèéìòù])(${esc})(?=$|[^a-zàèéìòù])`, "gi");
-
-  return righe
-    .filter((r) => regexTest.test(r))
-    .map((r) => escapeHtml(r).replace(regexHighlight, "$1<mark>$2</mark>"));
+  const regex = new RegExp(`(^|[^a-zàèéìòù])(${esc})(?=$|[^a-zàèéìòù])`, "gi");
+  return escapeHtml(verso).replace(regex, "$1<mark>$2</mark>");
 }
 
-function mostraSoluzioni() {
-  if (!parolaCorrente) return;
-  const ids = Array.from(indiceParole.get(parolaCorrente) || []);
-  if (ids.length === 0) return;
+function aggiornaVistaParola(parola, conteggioBrani) {
+  parolaCorrente = parola;
+  elParola.textContent = parola ? parola.toUpperCase() : "---";
+  elConteggio.textContent = `${conteggioBrani} brani in archivio`;
+  elRisultati.innerHTML = "";
+  elInputVerifica.value = "";
+  elInputVerifica.focus();
+}
 
-  // Mescola e prende fino a 5 brani casuali
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [ids[i], ids[j]] = [ids[j], ids[i]];
+async function estraiNuovaParola() {
+  try {
+    const resp = await fetch("/api/canzoni/nuova");
+    const dati = await resp.json();
+    elStatoDb.textContent = `${dati.totaleBrani.toLocaleString("it-IT")} canzoni nel DB | ${dati.totaleParoleGiocabili.toLocaleString("it-IT")} parole giocabili`;
+    elMsgImposta.classList.add("hidden");
+    aggiornaVistaParola(dati.parola, dati.conteggioBrani);
+  } catch (err) {
+    elStatoDb.textContent = `Errore di connessione al server (${err.message})`;
   }
-  const campione = ids.slice(0, 5);
+}
 
-  elRisultati.innerHTML = campione
-    .map((idx) => {
-      const b = brani[idx];
-      const versi = trovaVersiConParola(b.righe, parolaCorrente);
-      const primoVerso = versi[0] ? `<div class="verso">→ "${versi[0]}"</div>` : "";
+async function sincronizzaDatabase() {
+  const btn = document.getElementById("btn-ricarica");
+  btn.disabled = true;
+  elStatoDb.textContent = "Sincronizzazione testi_italiani.jsonl nel database...";
+  try {
+    const resp = await fetch("/api/canzoni/sincronizza", { method: "POST" });
+    const dati = await resp.json();
+    if (!resp.ok) throw new Error(dati.error || "Errore server");
+    await estraiNuovaParola();
+    elStatoDb.textContent += ` (+${dati.nuoviInseriti} nuovi brani aggiunti)`;
+  } catch (err) {
+    elStatoDb.textContent = `Errore sincronizzazione: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function mostraSoluzioni() {
+  if (!parolaCorrente) return;
+  const resp = await fetch(`/api/canzoni/soluzioni?parola=${encodeURIComponent(parolaCorrente)}`);
+  const dati = await resp.json();
+
+  elRisultati.innerHTML = (dati.soluzioni || [])
+    .map((b) => {
+      const versoHtml = b.verso
+        ? `<div class="verso">→ "${evidenziaParola(b.verso, parolaCorrente)}"</div>`
+        : "";
       return `
         <div class="box-esito esito-valido">
           <div class="titolo-brano">${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</div>
-          ${primoVerso}
+          ${versoHtml}
         </div>
       `;
     })
     .join("");
 }
 
-function verificaCanzone(query) {
-  const pulita = query.trim().toLowerCase();
+async function verificaCanzone(query) {
+  const pulita = query.trim();
   if (!pulita || !parolaCorrente) return;
 
-  const termini = pulita.split(/\s+/);
-  const candidati = [];
-  for (let idx = 0; idx < brani.length; idx++) {
-    if (termini.every((t) => brani[idx].ricerca.includes(t))) {
-      candidati.push(idx);
-    }
-  }
+  const resp = await fetch(
+    `/api/canzoni/verifica?parola=${encodeURIComponent(parolaCorrente)}&q=${encodeURIComponent(pulita)}`
+  );
+  const dati = await resp.json();
 
-  if (candidati.length === 0) {
+  if (dati.stato === "non_trovata") {
     elRisultati.innerHTML = `
       <div class="box-esito esito-info">
-        <strong>[?]</strong> Nessuna canzone trovata in archivio per "<strong>${escapeHtml(query)}</strong>".
+        <strong>[?]</strong> Nessuna canzone trovata in archivio per "<strong>${escapeHtml(pulita)}</strong>".
       </div>
     `;
     return;
   }
 
-  const idsValidi = indiceParole.get(parolaCorrente) || new Set();
-  const validiTrovati = candidati.slice(0, 10).filter((idx) => idsValidi.has(idx));
-
-  if (validiTrovati.length > 0) {
-    elRisultati.innerHTML = validiTrovati
-      .map((idx) => {
-        const b = brani[idx];
-        const versi = trovaVersiConParola(b.righe, parolaCorrente)
-          .slice(0, 3)
-          .map((v) => `<div class="verso">→ "${v}"</div>`)
+  if (dati.stato === "valide") {
+    elRisultati.innerHTML = dati.valide
+      .map((b) => {
+        const versiHtml = b.versi
+          .map((v) => `<div class="verso">→ "${evidenziaParola(v, parolaCorrente)}"</div>`)
           .join("");
         return `
           <div class="box-esito esito-valido">
             <div class="titolo-brano">[VALIDE] ${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</div>
-            ${versi}
+            ${versiHtml}
           </div>
         `;
       })
       .join("");
-  } else {
-    const esempiNo = candidati
-      .slice(0, 5)
-      .map((idx) => `<li>${escapeHtml(brani[idx].artist)} - ${escapeHtml(brani[idx].title)}</li>`)
+    return;
+  }
+
+  if (dati.stato === "no") {
+    const lista = dati.scartate
+      .map((b) => `<li>${escapeHtml(b.artist)} - ${escapeHtml(b.title)}</li>`)
       .join("");
     elRisultati.innerHTML = `
       <div class="box-esito esito-no">
         <div class="titolo-brano">
-          [NO] Ho trovato ${candidati.length} brani per "${escapeHtml(query)}", ma NESSUNO contiene "${parolaCorrente.toUpperCase()}":
+          [NO] Ho trovato ${dati.totaleCandidati} brani per "${escapeHtml(pulita)}", ma NESSUNO contiene "${parolaCorrente.toUpperCase()}":
         </div>
-        <ul class="lista-scartati">${esempiNo}</ul>
+        <ul class="lista-scartati">${lista}</ul>
       </div>
     `;
   }
 }
 
-// Eventi pulsanti e form
 document.getElementById("btn-nuova").addEventListener("click", estraiNuovaParola);
-
 document.getElementById("btn-soluzioni").addEventListener("click", mostraSoluzioni);
-
-document.getElementById("btn-ricarica").addEventListener("click", caricaDalServer);
+document.getElementById("btn-ricarica").addEventListener("click", sincronizzaDatabase);
 
 document.getElementById("btn-toggle-imposta").addEventListener("click", () => {
   elFormImposta.classList.toggle("hidden");
@@ -244,18 +148,24 @@ document.getElementById("btn-toggle-imposta").addEventListener("click", () => {
   }
 });
 
-elFormImposta.addEventListener("submit", (e) => {
+elFormImposta.addEventListener("submit", async (e) => {
   e.preventDefault();
   const nuova = elInputImposta.value.trim().toLowerCase();
   if (!nuova) return;
 
-  if (indiceParole.has(nuova)) {
-    parolaCorrente = nuova;
+  const resp = await fetch("/api/canzoni/imposta", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parola: nuova }),
+  });
+  const dati = await resp.json();
+
+  if (dati.ok) {
     elFormImposta.classList.add("hidden");
     elMsgImposta.classList.add("hidden");
-    aggiornaVistaParola();
+    aggiornaVistaParola(dati.parola, dati.conteggioBrani);
   } else {
-    elMsgImposta.textContent = `La parola "${nuova}" non compare in nessuna canzone dell'archivio.`;
+    elMsgImposta.textContent = dati.error;
     elMsgImposta.classList.remove("hidden");
   }
 });
@@ -265,15 +175,5 @@ document.getElementById("form-verifica").addEventListener("submit", (e) => {
   verificaCanzone(elInputVerifica.value);
 });
 
-document.getElementById("input-file-jsonl").addEventListener("change", (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    costruisciIndiceDaTestoJsonl(String(reader.result || ""));
-  };
-  reader.readAsText(file, "utf-8");
-});
-
-// Avvio automatico
-caricaDalServer();
+// Avvio immediato
+estraiNuovaParola();

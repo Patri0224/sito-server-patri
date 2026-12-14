@@ -11,16 +11,12 @@
     <header class="topbar">
       <div>
         <h1>Gioco delle Canzoni</h1>
-        <p id="stato-db" class="stato-db">Caricamento archivio in corso...</p>
+        <p id="stato-db" class="stato-db">Connessione al database...</p>
       </div>
       <div class="db-actions">
-        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Rilegge testi_italiani.jsonl dal server">
+        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Importa i nuovi brani da testi_italiani.jsonl nel database">
           Ricarica database
         </button>
-        <label class="btn btn-secondary btn-file" title="Carica un file .jsonl dal dispositivo">
-          Carica .jsonl
-          <input id="input-file-jsonl" type="file" accept=".jsonl,.json,.txt" hidden />
-        </label>
       </div>
     </header>
 

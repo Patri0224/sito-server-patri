@@ -85,6 +85,284 @@ app.post('/api/spesa/svuota-tutto', (req, res) => {
   });
 });
 
+
+
+
+
+
+const fs = require('fs');
+const readline = require('readline');
+
+const db = connection.promise();
+const PERCORSO_JSONL = path.join(__dirname, 'giochi', 'songs text', 'testi_italiani.jsonl');
+
+const PAROLE_ESCLUSE_GIOCO = new Set([
+  "il", "lo", "la", "i", "gli", "le", "un", "uno", "una",
+  "di", "a", "da", "in", "con", "su", "per", "tra", "fra",
+  "al", "allo", "alla", "ai", "agli", "alle", "dal", "dalla", "dai",
+  "del", "dello", "della", "dei", "degli", "delle", "nel", "nella", "nei",
+  "sul", "sulla", "sui", "e", "ed", "o", "ma", "però", "che", "chi", "cui",
+  "non", "ne", "io", "tu", "lui", "lei", "noi", "voi", "loro", "me", "te",
+  "se", "sé", "mi", "ti", "si", "ci", "vi", "li", "ce", "ve",
+  "mio", "mia", "miei", "mie", "tuo", "tua", "tuoi", "tue", "suo", "sua",
+  "questo", "questa", "questi", "queste", "quello", "quella", "quelli", "quelle",
+  "quel", "ogni", "altro", "altra", "altri", "altre", "tutto", "tutta", "tutti", "tutte",
+  "come", "quando", "dove", "cosa", "così", "perché", "mentre", "quindi", "allora",
+  "più", "meno", "molto", "poco", "tanto", "troppo", "anche", "ancora", "sempre", "mai",
+  "ora", "adesso", "poi", "prima", "dopo", "già", "qui", "qua", "là", "lì", "solo",
+  "è", "sono", "sei", "siamo", "era", "ero", "ho", "hai", "ha", "abbiamo", "hanno",
+  "fa", "fai", "faccio", "fare", "fatto", "va", "vai", "vado", "sa", "sai", "so",
+  "oh", "ah", "eh", "uh", "na", "yeah", "ya", "yo", "hey", "dai", "beh", "boh"
+]);
+
+let cacheBrani = [];
+let cacheIndiceParole = new Map();
+let cacheParoleGiocabili = [];
+
+async function initTabellaCanzoni() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS canzoni (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      artist VARCHAR(255) NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      lyrics MEDIUMTEXT NOT NULL,
+      UNIQUE KEY uq_artist_title (artist(190), title(190))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
+
+async function sincronizzaJsonlSuMysql() {
+  await initTabellaCanzoni();
+  if (!fs.existsSync(PERCORSO_JSONL)) return 0;
+
+  const stream = fs.createReadStream(PERCORSO_JSONL, { encoding: 'utf-8' });
+  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+
+  let batch = [];
+  let inseritiTotali = 0;
+
+  for await (const riga of rl) {
+    if (!riga.trim()) continue;
+    try {
+      const dato = JSON.parse(riga);
+      if (!dato.artist || !dato.title || !dato.lyrics) continue;
+      batch.push([dato.artist.trim(), dato.title.trim(), dato.lyrics]);
+
+      if (batch.length >= 250) {
+        const [res] = await db.query(
+          'INSERT IGNORE INTO canzoni (artist, title, lyrics) VALUES ?',
+          [batch]
+        );
+        inseritiTotali += res.affectedRows || 0;
+        batch = [];
+      }
+    } catch {
+      // Ignora eventuali righe corrotte
+    }
+  }
+
+  if (batch.length > 0) {
+    const [res] = await db.query(
+      'INSERT IGNORE INTO canzoni (artist, title, lyrics) VALUES ?',
+      [batch]
+    );
+    inseritiTotali += res.affectedRows || 0;
+  }
+
+  return inseritiTotali;
+}
+
+async function ricaricaIndiceInMemoria() {
+  await initTabellaCanzoni();
+  const [rows] = await db.query('SELECT artist, title, lyrics FROM canzoni');
+
+  const nuoviBrani = [];
+  const nuovoIndice = new Map();
+
+  for (const row of rows) {
+    const idx = nuoviBrani.length;
+    const testoPulito = row.lyrics.replace(/\[.*?\]/g, '');
+    const righeTesto = testoPulito
+      .split(/\r?\n/)
+      .map((r) => r.trim())
+      .filter(Boolean);
+
+    nuoviBrani.push({
+      artist: row.artist,
+      title: row.title,
+      righe: righeTesto,
+      ricerca: `${row.artist} ${row.title}`.toLowerCase(),
+    });
+
+    const matches = testoPulito.toLowerCase().match(/[a-zàèéìòù]+/g) || [];
+    const paroleUniche = new Set(matches);
+    for (const p of paroleUniche) {
+      if (p.length > 2) {
+        if (!nuovoIndice.has(p)) nuovoIndice.set(p, new Set());
+        nuovoIndice.get(p).add(idx);
+      }
+    }
+  }
+
+  const minOccorrenze = nuoviBrani.length >= 30 ? 10 : 1;
+  const giocabili = [];
+  for (const [parola, ids] of nuovoIndice.entries()) {
+    if (ids.size >= minOccorrenze && ids.size <= 450 && !PAROLE_ESCLUSE_GIOCO.has(p)) {
+      giocabili.push(parola);
+    }
+  }
+
+  cacheBrani = nuoviBrani;
+  cacheIndiceParole = nuovoIndice;
+  cacheParoleGiocabili = giocabili;
+}
+
+function trovaVersiConParolaServer(righe, parola) {
+  const esc = parola.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(^|[^a-zàèéìòù])${esc}(?=$|[^a-zàèéìòù])`, 'i');
+  return righe.filter((r) => regex.test(r));
+}
+
+// Inizializza l'indice all'avvio del server (importa dal .jsonl se la tabella è vuota)
+(async () => {
+  try {
+    await ricaricaIndiceInMemoria();
+    if (cacheBrani.length === 0) {
+      await sincronizzaJsonlSuMysql();
+      await ricaricaIndiceInMemoria();
+    }
+    console.log(`Archivio canzoni pronto: ${cacheBrani.length} brani indicizzati.`);
+  } catch (err) {
+    console.error('Errore inizializzazione canzoni:', err.message);
+  }
+})();
+
+// API 1: Sincronizza testi_italiani.jsonl nel DB MySQL con un click
+app.post('/api/canzoni/sincronizza', async (req, res) => {
+  try {
+    const nuoviInseriti = await sincronizzaJsonlSuMysql();
+    await ricaricaIndiceInMemoria();
+    res.json({
+      success: true,
+      nuoviInseriti,
+      totaleBrani: cacheBrani.length,
+      totaleParoleGiocabili: cacheParoleGiocabili.length,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// API 2: Estrae una nuova parola casuale
+app.get('/api/canzoni/nuova', (req, res) => {
+  if (cacheParoleGiocabili.length === 0) {
+    return res.json({
+      parola: '',
+      conteggioBrani: 0,
+      totaleBrani: cacheBrani.length,
+      totaleParoleGiocabili: 0,
+    });
+  }
+  const parola = cacheParoleGiocabili[Math.floor(Math.random() * cacheParoleGiocabili.length)];
+  const ids = cacheIndiceParole.get(parola) || new Set();
+  res.json({
+    parola,
+    conteggioBrani: ids.size,
+    totaleBrani: cacheBrani.length,
+    totaleParoleGiocabili: cacheParoleGiocabili.length,
+  });
+});
+
+// API 3: Imposta una parola specifica
+app.post('/api/canzoni/imposta', (req, res) => {
+  const parola = (req.body.parola || '').trim().toLowerCase();
+  if (!parola || !cacheIndiceParole.has(parola)) {
+    return res.json({
+      ok: false,
+      error: `La parola "${parola}" non compare in nessuna canzone dell'archivio.`,
+    });
+  }
+  const ids = cacheIndiceParole.get(parola);
+  res.json({
+    ok: true,
+    parola,
+    conteggioBrani: ids.size,
+  });
+});
+
+// API 4: Mostra 5 soluzioni casuali per la parola corrente
+app.get('/api/canzoni/soluzioni', (req, res) => {
+  const parola = (req.query.parola || '').trim().toLowerCase();
+  const ids = Array.from(cacheIndiceParole.get(parola) || []);
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  const soluzioni = ids.slice(0, 5).map((idx) => {
+    const b = cacheBrani[idx];
+    const versi = trovaVersiConParolaServer(b.righe, parola);
+    return {
+      artist: b.artist,
+      title: b.title,
+      verso: versi[0] || '',
+    };
+  });
+  res.json({ soluzioni });
+});
+
+// API 5: Verifica canzone o artista per la parola corrente
+app.get('/api/canzoni/verifica', (req, res) => {
+  const parola = (req.query.parola || '').trim().toLowerCase();
+  const q = (req.query.q || '').trim().toLowerCase();
+  if (!parola || !q) return res.json({ stato: 'vuota' });
+
+  const termini = q.split(/\s+/);
+  const candidati = [];
+  for (let idx = 0; idx < cacheBrani.length; idx++) {
+    if (termini.every((t) => cacheBrani[idx].ricerca.includes(t))) {
+      candidati.push(idx);
+    }
+  }
+
+  if (candidati.length === 0) {
+    return res.json({ stato: 'non_trovata' });
+  }
+
+  const idsValidi = cacheIndiceParole.get(parola) || new Set();
+  const validiTrovati = candidati.slice(0, 10).filter((idx) => idsValidi.has(idx));
+
+  if (validiTrovati.length > 0) {
+    const valide = validiTrovati.map((idx) => {
+      const b = cacheBrani[idx];
+      return {
+        artist: b.artist,
+        title: b.title,
+        versi: trovaVersiConParolaServer(b.righe, parola).slice(0, 3),
+      };
+    });
+    return res.json({ stato: 'valide', valide });
+  }
+
+  const scartate = candidati.slice(0, 5).map((idx) => ({
+    artist: cacheBrani[idx].artist,
+    title: cacheBrani[idx].title,
+  }));
+  res.json({
+    stato: 'no',
+    totaleCandidati: candidati.length,
+    scartate,
+  });
+});
+
+
+
+
+
+
+
+
+
+
 app.listen(port, () => {
   console.log(`Server API Spesa attivo sulla porta ${port}`);
 });
