@@ -137,7 +137,6 @@ function aggiornaVistaParola(parola, conteggioBrani) {
   statoRisultatiCorrente = null;
   renderRisultati();
   elInputVerifica.value = "";
-  elInputVerifica.focus();
 }
 
 async function estraiNuovaParola() {
