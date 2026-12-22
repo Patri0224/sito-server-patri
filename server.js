@@ -290,7 +290,7 @@ async function ottieniOfflinePackGzip() {
 }
 
 
-functionm trovaVersiConParolaServer(righe, parola) {
+function trovaVersiConParolaServer(righe, parola) {
   const esc = parola.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const regex = new RegExp(`(^|[^a-zàèéìòù])${esc}(?=$|[^a-zàèéìòù])`, 'i');
   return righe.filter((r) => regex.test(r));
