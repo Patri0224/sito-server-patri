@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
   <title>Gioco delle Canzoni</title>
-  <link rel="stylesheet" href="canzoni.css?v=5" />
+  <link rel="stylesheet" href="canzoni.css?v=6" />
 </head>
 <body>
   <main class="container">
     <header class="topbar">
       <div>
         <h1>Gioco delle Canzoni</h1>
-        <p id="stato-db" class="stato-db">Connessione al database...</p>
+        <p id="stato-db" class="stato-db">Caricamento archivio...</p>
       </div>
       <div class="db-actions">
-        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Importa da testi_italiani.jsonl sul server">
+        <button id="btn-ricarica" type="button" class="btn btn-secondary" title="Importa da testi_italiani.jsonl sul server e aggiorna la copia offline">
           Ricarica database
         </button>
         <label class="btn btn-secondary btn-file" title="Carica testi_italiani.jsonl dal PC nel DB">
@@ -72,7 +74,10 @@
 
     <section class="score-card">
       <div class="score-header">
-        <h2>Punti</h2>
+        <div class="score-title-wrap">
+          <h2>Punti</h2>
+          <span id="stato-sync-punti" class="stato-sync-punti"></span>
+        </div>
         <button id="btn-azzera-punti" type="button" class="btn btn-secondary btn-sm">
           Azzera punti
         </button>
@@ -100,6 +105,6 @@
     </section>
   </main>
 
-  <script src="canzoni.js?v=5"></script>
+  <script src="canzoni.js?v=6"></script>
 </body>
 </html>
