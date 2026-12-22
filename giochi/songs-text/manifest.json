@@ -1,0 +1,16 @@
+{
+  "name": "Gioco delle Canzoni",
+  "short_name": "Canzoni",
+  "start_url": "./canzoni.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230f172a'/%3E%3Cpath d='M124 44v68.5a22 22 0 1 1-14-20.5V63L74 71v52.5a22 22 0 1 1-14-20.5V59l64-15z' fill='%2338bdf8'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
