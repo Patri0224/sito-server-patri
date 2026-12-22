@@ -525,3 +525,14 @@ input[type="text"]:focus {
   color: #fca5a5;
   background: rgba(239, 68, 68, 0.15);
 }
+.score-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.stato-sync-punti {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
