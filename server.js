@@ -13,6 +13,12 @@ const connection = mysql.createConnection({
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
+app.get('/giochi/songs-text/sw.js', (req, res) => {
+  res.set('Content-Type', 'application/javascript; charset=utf-8');
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.sendFile(path.join(__dirname, 'giochi', 'songs-text', 'sw.js'));
+});
+
 app.use(express.static(__dirname));
 
 app.get('/', (req, res) => {
@@ -91,6 +97,11 @@ app.post('/api/spesa/svuota-tutto', (req, res) => {
 const fs = require('fs');
 const readline = require('readline');
 const { Readable } = require('stream');
+const zlib = require('zlib');
+const { promisify } = require('util');
+
+const gzipAsync = promisify(zlib.gzip);
+const gunzipAsync = promisify(zlib.gunzip);
 
 const db = connection.promise();
 const PERCORSO_JSONL = path.join(__dirname, 'giochi', 'songs-text', 'testi_italiani.jsonl');
@@ -115,6 +126,9 @@ const PAROLE_ESCLUSE_GIOCO = new Set([
 ]);
 
 let cacheBrani = [];
+let cacheOfflineVersion = '0-0-0';
+let cacheOfflinePackGzip = null;
+let cacheOfflinePackPromise = null;
 let cacheIndiceParole = new Map();
 let cacheParoleGiocabili = [];
 
@@ -178,11 +192,11 @@ async function sincronizzaJsonlSuMysql() {
   return await importaStreamJsonl(stream);
 }
 
+
 async function ricaricaIndiceInMemoria() {
   await initTabellaCanzoni();
   const [rows] = await db.query('SELECT id, artist, title, lyrics FROM canzoni ORDER BY id ASC');
 
-  // Conta quanti brani ha ciascun artista nel DB per stimarne la popolarità
   const conteggioArtisti = new Map();
   for (const row of rows) {
     const artKey = row.artist.trim().toLowerCase();
@@ -191,8 +205,11 @@ async function ricaricaIndiceInMemoria() {
 
   const nuoviBrani = [];
   const nuovoIndice = new Map();
+  let maxId = 0;
 
   for (const row of rows) {
+    if (row.id > maxId) maxId = row.id;
+
     const idx = nuoviBrani.length;
     const testoPulito = row.lyrics.replace(/\[.*?\]/g, '');
     const righeTesto = testoPulito
@@ -202,7 +219,6 @@ async function ricaricaIndiceInMemoria() {
 
     const artKey = row.artist.trim().toLowerCase();
     const braniArtista = conteggioArtisti.get(artKey) || 1;
-    // Più brani ha l'artista in archivio (e prima è stato importato), più alto è il punteggio
     const popolarita = braniArtista * 100000 - row.id;
 
     nuoviBrani.push({
@@ -234,9 +250,47 @@ async function ricaricaIndiceInMemoria() {
   cacheBrani = nuoviBrani;
   cacheIndiceParole = nuovoIndice;
   cacheParoleGiocabili = giocabili;
+  cacheOfflineVersion = `${nuoviBrani.length}-${maxId}-${giocabili.length}`;
+  cacheOfflinePackGzip = null;
+  cacheOfflinePackPromise = null;
 }
 
-function trovaVersiConParolaServer(righe, parola) {
+async function ottieniOfflinePackGzip() {
+  if (cacheOfflinePackGzip) return cacheOfflinePackGzip;
+  if (cacheOfflinePackPromise) return cacheOfflinePackPromise;
+
+  const versioneInCostruzione = cacheOfflineVersion;
+  cacheOfflinePackPromise = (async () => {
+    const indiceObj = Object.create(null);
+    for (const [parola, ids] of cacheIndiceParole.entries()) {
+      indiceObj[parola] = Array.from(ids);
+    }
+
+    const pack = {
+      version: versioneInCostruzione,
+      brani: cacheBrani.map((b) => [b.artist, b.title, b.righe.join('\n'), b.popolarita]),
+      indice: indiceObj,
+      giocabili: cacheParoleGiocabili,
+    };
+
+    const jsonBuf = Buffer.from(JSON.stringify(pack), 'utf-8');
+    const gzBuf = await gzipAsync(jsonBuf);
+
+    if (versioneInCostruzione === cacheOfflineVersion) {
+      cacheOfflinePackGzip = gzBuf;
+    }
+    return gzBuf;
+  })();
+
+  try {
+    return await cacheOfflinePackPromise;
+  } finally {
+    cacheOfflinePackPromise = null;
+  }
+}
+
+
+functionm trovaVersiConParolaServer(righe, parola) {
   const esc = parola.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const regex = new RegExp(`(^|[^a-zàèéìòù])${esc}(?=$|[^a-zàèéìòù])`, 'i');
   return righe.filter((r) => regex.test(r));
@@ -538,6 +592,80 @@ app.post('/api/canzoni/giocatori/azzera', async (req, res) => {
 
 
 
+// Controllo leggero della versione dell'archivio offline
+app.get('/api/canzoni/offline-version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    version: cacheOfflineVersion,
+    totaleBrani: cacheBrani.length,
+    totaleParoleGiocabili: cacheParoleGiocabili.length,
+  });
+});
+
+// Scarica il pacchetto completo già indicizzato e compresso gzip
+app.get('/api/canzoni/offline-pack', async (req, res) => {
+  try {
+    const gzBuf = await ottieniOfflinePackGzip();
+    res.set('Cache-Control', 'no-store');
+    res.set('Vary', 'Accept-Encoding');
+
+    const accettaGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+    if (accettaGzip) {
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Content-Encoding', 'gzip');
+      return res.send(gzBuf);
+    }
+
+    const rawBuf = await gunzipAsync(gzBuf);
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.send(rawBuf);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Riceve lo stato dei punti salvato sul telefono e lo aggiorna su MySQL
+app.post('/api/canzoni/giocatori/sync', async (req, res) => {
+  try {
+    await initTabellaGiocatori();
+    const giocatori = Array.isArray(req.body.giocatori) ? req.body.giocatori : [];
+    const eliminati = Array.isArray(req.body.eliminati) ? req.body.eliminati : [];
+
+    const nomiEliminati = eliminati
+      .map((n) => String(n || '').trim().slice(0, 100))
+      .filter(Boolean);
+
+    if (nomiEliminati.length > 0) {
+      await db.query('DELETE FROM giocatori_canzoni WHERE nome IN (?)', [nomiEliminati]);
+    }
+
+    const righe = [];
+    for (const g of giocatori) {
+      const nome = String(g?.nome || '').trim().slice(0, 100);
+      if (!nome) continue;
+      const punti = parseInt(g.punti, 10) || 0;
+      const attivo = g.attivo ? 1 : 0;
+      const utilizzi = Math.max(1, parseInt(g.utilizzi, 10) || 1);
+      righe.push([nome, punti, attivo, utilizzi]);
+    }
+
+    if (righe.length > 0) {
+      await db.query(
+        `INSERT INTO giocatori_canzoni (nome, punti, attivo, utilizzi)
+         VALUES ?
+         ON DUPLICATE KEY UPDATE
+           punti = VALUES(punti),
+           attivo = VALUES(attivo),
+           utilizzi = GREATEST(utilizzi, VALUES(utilizzi))`,
+        [righe]
+      );
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 
